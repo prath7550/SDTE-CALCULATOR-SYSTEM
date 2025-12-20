@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>AI Solar Design Report</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+.chart-box { height: 260px; }
+</style>
+</head>
+
+<body class="bg-gray-100">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+const { jsPDF } = window.jspdf;
+
+function App() {
+
+  const [page, setPage] = useState(1);
+
+  const [company, setCompany] = useState("Deshmukh Power Solutions");
+  const [client, setClient] = useState("");
+  const [site, setSite] = useState("");
+
+  /* ================= APPLIANCE DATABASE (UPDATED) ================= */
+  const appliancesDB = {
+    "AC": [
+      { label: "1 Ton", watts: 1200 },
+      { label: "1.5 Ton", watts: 1500 }
+    ],
+    "Refrigerator": [
+      { label: "Small (150 W)", watts: 150 },
+      { label: "Medium (200 W)", watts: 200 },
+      { label: "Large (300 W)", watts: 300 }
+    ],
+    "LED": [
+      { label: "12 W", watts: 12 }
+    ],
+    "Fan": [
+      { label: "Ceiling Fan", watts: 75 }
+    ],
+    "TV": [
+      { label: "43 inch", watts: 100 }
+    ],
+    "Home Theater": [
+      { label: "1.0 kW", watts: 1000 },
+      { label: "1.2 kW", watts: 1200 }
+    ],
+    "Geyser": [
+      { label: "3 kW", watts: 3000 },
+      { label: "5 kW", watts: 5000 }
+    ],
+    "Lift": [
+      { label: "3 kW", watts: 3000 },
+      { label: "5 kW", watts: 5000 }
+    ]
+  };
+
+  const createRow = () => ({
+    id: Date.now() + Math.random(),
+    category: "AC",
+    option: 0,
+    qty: 1,
+    hours: 1,
+    usage: "day",
+    mode: "per_appliance"
+  });
+
+  const [rows, setRows] = useState([createRow()]);
+
+  /* ================= CORE CALCULATION ================= */
+  const calc = () => {
+    let daily = 0;
+
+    rows.forEach(r => {
+      const w = appliancesDB[r.category][r.option].watts;
+      let h = r.usage === "week" ? r.hours / 7 : r.hours;
+
+      let duty = 1;
+      if (r.category === "Lift") duty = 0.15;
+
+      daily += r.mode === "per_appliance"
+        ? (w * r.qty * h * duty) / 1000
+        : (w * h * duty) / 1000;
+    });
+
+    const yearly = daily * 365;
+    const systemKW = daily / (5 * 0.8);
+    const savingsYear = yearly * 8;
+
+    let roi25 = [];
+    let sum = 0;
+    for (let i = 1; i <= 25; i++) {
+      sum += savingsYear;
+      roi25.push(sum);
+    }
+
+    return {
+      daily,
+      yearly,
+      systemKW,
+      savingsYear,
+      roi25,
+      co2: yearly * 0.82,
+      trees: (yearly * 0.82) / 21
+    };
+  };
+
+  const r = calc();
+  const pdfRef = useRef();
+
+  useEffect(() => {
+    if (page !== 3) return;
+
+    new Chart(document.getElementById("roiChart"), {
+      type: "line",
+      data: {
+        labels: Array.from({ length: 25 }, (_, i) => `Year ${i + 1}`),
+        datasets: [{ data: r.roi25, borderWidth: 2, tension: 0.4 }]
+      },
+      options: {
+        responsive: false,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } }
+      }
+    });
+
+    new Chart(document.getElementById("energyChart"), {
+      type: "bar",
+      data: {
+        labels: ["Day", "Month", "Year"],
+        datasets: [{ data: [r.daily, r.daily * 30, r.yearly] }]
+      },
+      options: {
+        responsive: false,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } }
+      }
+    });
+  }, [page]);
+
+  const downloadPDF = async () => {
+    const canvas = await html2canvas(pdfRef.current, { scale: 2 });
+    const pdf = new jsPDF("p", "mm", "a4");
+    pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, 210, (canvas.height * 210) / canvas.width);
+    pdf.save("AI_Solar_Report.pdf");
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto bg-white p-8 mt-6 rounded shadow">
+
+      {/* PAGE 1 */}
+      {page === 1 && (
+        <>
+          <h1 className="text-3xl font-bold mb-6">Project Details</h1>
+          <input className="border p-3 w-full mb-3" value={company} onChange={e => setCompany(e.target.value)} />
+          <input className="border p-3 w-full mb-3" placeholder="Client Name" value={client} onChange={e => setClient(e.target.value)} />
+          <input className="border p-3 w-full mb-6" placeholder="Site Address" value={site} onChange={e => setSite(e.target.value)} />
+          <button onClick={() => setPage(2)} className="bg-blue-600 text-white px-6 py-2 rounded">Next</button>
+        </>
+      )}
+
+      {/* PAGE 2 */}
+      {page === 2 && (
+        <>
+          <h1 className="text-2xl font-bold mb-4">Appliance Load Calculator</h1>
+
+          <div className="grid grid-cols-7 bg-gray-200 p-2 text-sm font-semibold">
+            <div>Appliance</div><div>Type</div><div>Qty</div><div>Hours</div>
+            <div>Usage</div><div>Mode</div><div></div>
+          </div>
+
+          {rows.map(row => (
+            <div key={row.id} className="grid grid-cols-7 gap-2 my-2">
+              <select className="border p-2" value={row.category}
+                onChange={e => setRows(rows.map(r => r.id === row.id ? { ...r, category: e.target.value, option: 0 } : r))}>
+                {Object.keys(appliancesDB).map(k => <option key={k}>{k}</option>)}
+              </select>
+
+              <select className="border p-2" value={row.option}
+                onChange={e => setRows(rows.map(r => r.id === row.id ? { ...r, option: +e.target.value } : r))}>
+                {appliancesDB[row.category].map((o, i) => <option key={i} value={i}>{o.label}</option>)}
+              </select>
+
+              <input type="number" className="border p-2" value={row.qty}
+                onChange={e => setRows(rows.map(r => r.id === row.id ? { ...r, qty: +e.target.value } : r))} />
+
+              <input type="number" className="border p-2" value={row.hours}
+                onChange={e => setRows(rows.map(r => r.id === row.id ? { ...r, hours: +e.target.value } : r))} />
+
+              <select className="border p-2" value={row.usage}
+                onChange={e => setRows(rows.map(r => r.id === row.id ? { ...r, usage: e.target.value } : r))}>
+                <option value="day">Day</option>
+                <option value="week">Week</option>
+              </select>
+
+              <select className="border p-2" value={row.mode}
+                onChange={e => setRows(rows.map(r => r.id === row.id ? { ...r, mode: e.target.value } : r))}>
+                <option value="per_appliance">Per Appliance</option>
+                <option value="shared">Shared</option>
+              </select>
+
+              <button className="bg-red-500 text-white" onClick={() => setRows(rows.filter(r => r.id !== row.id))}>X</button>
+            </div>
+          ))}
+
+          <button onClick={() => setRows([...rows, createRow()])} className="bg-gray-800 text-white px-4 py-2 mt-3">Add</button>
+          <button onClick={() => setPage(3)} className="ml-4 bg-green-600 text-white px-6 py-2 rounded">Generate Report</button>
+        </>
+      )}
+
+      {/* PAGE 3 */}
+      {page === 3 && (
+        <>
+          <div ref={pdfRef}>
+
+            <h1 className="text-3xl font-bold">{company}</h1>
+            <p className="text-gray-600 mb-6">{client} | {site}</p>
+
+            <div className="grid grid-cols-4 gap-4">
+              <div className="p-4 border rounded text-center">Units / Day<br /><b>{r.daily.toFixed(2)}</b></div>
+              <div className="p-4 border rounded text-center">Units / Month<br /><b>{(r.daily * 30).toFixed(0)}</b></div>
+              <div className="p-4 border rounded text-center">Units / Year<br /><b>{r.yearly.toFixed(0)}</b></div>
+              <div className="p-4 border rounded text-center">System Size<br /><b>{r.systemKW.toFixed(2)} kW</b></div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4 mt-6">
+              <div className="p-4 border rounded text-center">CO₂ / Month<br /><b>{(r.co2 / 12).toFixed(0)} kg</b></div>
+              <div className="p-4 border rounded text-center">Trees / Month<br /><b>{(r.trees / 12).toFixed(0)}</b></div>
+              <div className="p-4 border rounded text-center">₹ Savings / Month<br /><b>{(r.savingsYear / 12).toFixed(0)}</b></div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-8 mt-8">
+              <div className="chart-box"><canvas id="roiChart"></canvas></div>
+              <div className="chart-box"><canvas id="energyChart"></canvas></div>
+            </div>
+
+          </div>
+
+          <button onClick={downloadPDF} className="mt-8 bg-black text-white px-6 py-3 rounded">
+            Download AI Report PDF
+          </button>
+        </>
+      )}
+
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
